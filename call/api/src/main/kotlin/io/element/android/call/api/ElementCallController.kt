@@ -112,6 +112,14 @@ interface ElementCallController {
 
     fun setCameraEnabled(enabled: Boolean)
 
+    /**
+     * Put the call on hold or resume it, for a host whose calls run in Telecom: the system asks for this when the user
+     * answers another call. While held, nothing is captured or played, but the call stays joined. The user's own choices
+     * are kept: [ElementCallSnapshot.isMicrophoneMuted] does not change, and a camera that was on comes back on resume.
+     * Ignored in the lobby. See [ElementCallSnapshot.isOnHold].
+     */
+    fun setOnHold(onHold: Boolean)
+
     fun switchCamera()
 
     /** Publish a fixed tone instead of the microphone, to take the capture device out of a diagnosis. */

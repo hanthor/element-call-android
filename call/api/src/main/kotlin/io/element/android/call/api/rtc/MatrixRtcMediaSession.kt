@@ -183,6 +183,12 @@ interface MatrixRtcMediaSession : AutoCloseable {
     suspend fun setMicrophoneMuted(muted: Boolean)
 
     /**
+     * Mute the microphone at the transport and silence every remote member, without changing [isMicrophoneMuted]. Set before
+     * [publishMicrophone], the microphone is published muted. The camera is the caller's.
+     */
+    suspend fun setOnHold(onHold: Boolean)
+
+    /**
      * Publish a fixed tone instead of what the microphone hears.
      *
      * A known signal at a known level takes the capture device out of the picture: if the far end

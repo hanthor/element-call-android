@@ -104,6 +104,8 @@ data class ElementCallSnapshot(
     val ownTile: MatrixRtcTile? = null,
     /** Whether the microphone is muted, and before the media connects whether it will be published muted. */
     val isMicrophoneMuted: Boolean = false,
+    /** Whether the host has put the call on hold, see [ElementCallController.setOnHold]. The others hear and see nothing from us. */
+    val isOnHold: Boolean = false,
     /** Whether we are publishing a test tone instead of the microphone. */
     val isAudioTestToneEnabled: Boolean = false,
     /**

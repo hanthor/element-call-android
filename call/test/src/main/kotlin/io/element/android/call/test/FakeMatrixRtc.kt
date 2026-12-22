@@ -451,6 +451,13 @@ class FakeMatrixRtcMediaSession(
         _isMicrophoneMuted.value = muted
     }
 
+    /** Every [setOnHold] call, in order. */
+    val onHoldCalls = mutableListOf<Boolean>()
+
+    override suspend fun setOnHold(onHold: Boolean) {
+        onHoldCalls += onHold
+    }
+
     override fun setAudioTestToneEnabled(enabled: Boolean) {
         _isAudioTestToneEnabled.value = enabled
     }

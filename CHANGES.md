@@ -12,7 +12,8 @@ actually read it. The matrix-rust-rtc core's own history is the core's:
 
 ## Unreleased
 
-_Nothing yet._
+- `ElementCallController.setOnHold` and `ElementCallSnapshot.isOnHold`: a host whose calls run in Telecom calls it when the
+  system sets the call inactive or active. A host with its own RTC client implements `MatrixRtcMediaSession.setOnHold`.
 
 ## 0.2.0 - 2026-12-03
 

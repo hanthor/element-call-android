@@ -139,6 +139,8 @@ class SampleElementCallController(
 
     override fun switchCamera() = update { it.copy(isFrontCamera = !it.isFrontCamera) }
 
+    override fun setOnHold(onHold: Boolean) = update { it.copy(isOnHold = onHold) }
+
     override fun setAudioTestToneEnabled(enabled: Boolean) = update { it.copy(isAudioTestToneEnabled = enabled) }
 
     override fun selectAudioDevice(device: CallAudioDevice) = update { it.copy(selectedAudioDevice = device) }

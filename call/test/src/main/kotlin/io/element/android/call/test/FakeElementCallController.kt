@@ -144,6 +144,13 @@ class FakeElementCallController(
         switchCameraCount++
     }
 
+    /** Every [setOnHold] call, in order. The snapshot is the test's to set. */
+    val onHoldCalls = mutableListOf<Boolean>()
+
+    override fun setOnHold(onHold: Boolean) {
+        onHoldCalls += onHold
+    }
+
     override fun setAudioTestToneEnabled(enabled: Boolean) {
         audioTestToneCalls += enabled
     }

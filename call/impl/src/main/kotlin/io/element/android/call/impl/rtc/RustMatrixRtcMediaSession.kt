@@ -595,6 +595,9 @@ internal class RustMatrixRtcMediaSession(
     @Volatile
     private var isLowBandwidth = false
 
+    @Volatile
+    private var isOnHold = false
+
     override suspend fun publishMicrophone(muted: Boolean): Result<Unit> = runCatchingExceptions {
         if (microphoneTrack != null) return@runCatchingExceptions
         val track = withContext(ffiDispatcher) {
@@ -610,7 +613,7 @@ internal class RustMatrixRtcMediaSession(
                     // Published in the state the user is already in - the microphone button is on
                     // screen while the call connects - so no peer sees this member unmuted for the
                     // moment between the publication and the replay below.
-                    muted = muted,
+                    muted = muted || isOnHold,
                     videoCodec = FfiVideoCodecPreference.AUTO,
                 )
             )
@@ -628,12 +631,24 @@ internal class RustMatrixRtcMediaSession(
 
     override suspend fun setMicrophoneMuted(muted: Boolean) {
         _isMicrophoneMuted.value = muted
-        audioCapture.setMuted(muted)
+        applyMicrophoneMute()
+    }
+
+    override suspend fun setOnHold(onHold: Boolean) {
+        isOnHold = onHold
+        audioPlayback.setSilenced(onHold)
+        applyMicrophoneMute()
+    }
+
+    private suspend fun applyMicrophoneMute() {
+        audioCapture.setMuted(_isMicrophoneMuted.value || isOnHold)
         // Both ends of the mute, deliberately. Stopping capture is what saves the bandwidth, but on
         // its own it is indistinguishable to a peer from a client that has wedged and stopped
         // pushing frames - so the transport is told as well, and our own roster entry picks up the
         // muted stream the same way everyone else's does.
         withContext(ffiDispatcher) {
+            // Read here, on the dispatcher that orders the writes: of a mute and a hold that overlap, the last one tells the whole truth.
+            val muted = _isMicrophoneMuted.value || isOnHold
             runCatchingExceptions { mediaSession.setLocalMuted(FfiStreamKind.MICROPHONE, muted) }
                 .onFailure { Timber.w(it, "MatrixRTC: could not tell the transport we are ${if (muted) "muted" else "unmuted"}") }
         }

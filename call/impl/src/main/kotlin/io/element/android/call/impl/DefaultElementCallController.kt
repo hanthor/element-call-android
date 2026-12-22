@@ -352,6 +352,9 @@ internal class DefaultElementCallController(
     /** The camera as it was when Low bandwidth mode came on, turned back on when it goes off (055 R5). Null while off. */
     private var cameraToRestore: Boolean? = null
 
+    /** Whether the camera comes back on when the call is resumed. Only read while the call is on hold. */
+    private var resumesWithCamera = false
+
     /**
      * Whether the camera question the screen asks up front, on a call that asked for video, is still unanswered.
      * Its answer is not a tap on the camera button, so a grant then starts the camera only if the call joins with it.
@@ -450,6 +453,7 @@ internal class DefaultElementCallController(
                 isUpFrontCameraAnswerPending = false
                 isLowBandwidth.value = false
                 cameraToRestore = null
+                resumesWithCamera = false
                 // Started here rather than after joining, because the bar is on screen from this
                 // moment and a call labelled with a room id would be worse than one labelled late.
                 roomJob = scope.launch { observeRoom(callData) }
@@ -798,7 +802,36 @@ internal class DefaultElementCallController(
                 cameraToRestore = true
                 return@launch
             }
+            if (_state.value?.isOnHold == true) {
+                resumesWithCamera = true
+                return@launch
+            }
             call?.setCameraEnabled(true)
+        }
+    }
+
+    override fun setOnHold(onHold: Boolean) {
+        scope.launch {
+            val current = _state.value ?: return@launch
+            if (current.isOnHold == onHold || current.connection is ElementCallConnection.Lobby) return@launch
+            val call = call
+            Timber.i("ElementCall: ${if (onHold) "on hold" else "resumed"}")
+            updateState { it.copy(isOnHold = onHold) }
+            if (onHold) {
+                // Before media, runCall reads the hold when it gets to the camera.
+                resumesWithCamera = call != null && current.isCameraEnabled
+                call?.setOnHold(true)
+                if (resumesWithCamera) call?.setCameraEnabled(false)
+            } else {
+                val resumesCamera = resumesWithCamera
+                resumesWithCamera = false
+                call?.setOnHold(false)
+                when {
+                    !resumesCamera -> Unit
+                    isLowBandwidth.value -> cameraToRestore = true
+                    else -> call?.setCameraEnabled(true)?.onFailure { Timber.w(it, "ElementCall: the camera did not come back after the hold") }
+                }
+            }
         }
     }
 
@@ -862,6 +895,8 @@ internal class DefaultElementCallController(
                 isCameraChosenByUser = true
                 updateState { it.copy(isCameraEnabled = enabled) }
                 syncCamera()
+            } else if (_state.value?.isOnHold == true) {
+                resumesWithCamera = enabled
             } else {
                 call.setCameraEnabled(enabled)
             }
@@ -930,6 +965,8 @@ internal class DefaultElementCallController(
                     joinsWithCamera = true
                     updateState { it.copy(isCameraEnabled = true) }
                     syncCamera()
+                } else if (_state.value?.isOnHold == true) {
+                    resumesWithCamera = true
                 } else if (_state.value?.isCameraPermissionGranted == true) {
                     call.setCameraEnabled(true).onFailure { Timber.w(it, "ElementCall: the camera did not come back after Low bandwidth mode") }
                 }
@@ -1175,6 +1212,7 @@ internal class DefaultElementCallController(
         cameraMutex.withLock { call = connected }
         // Before anything the stage asks for reaches the session (055 R17).
         if (isLowBandwidth.value) connected.setLowBandwidth(true)
+        if (_state.value?.isOnHold == true) connected.setOnHold(true)
         connected.setComposedTiles(composedTiles)
         detailWindow?.let { connected.setDetailWindow(it) }
         rankingThreshold?.let { connected.setRankingThreshold(it) }
@@ -1217,7 +1255,9 @@ internal class DefaultElementCallController(
         //
         // Before the observers: the session's camera flow would otherwise publish "off" for a moment over a camera
         // running since the lobby, and our tile would drop its renderer at the join (045 R49).
-        if (wantsCamera && _state.value?.isCameraPermissionGranted == true) {
+        if (wantsCamera && _state.value?.isOnHold == true) {
+            resumesWithCamera = _state.value?.isCameraPermissionGranted == true
+        } else if (wantsCamera && _state.value?.isCameraPermissionGranted == true) {
             connected.setCameraEnabled(true)
                 .onFailure { Timber.w(it, "ElementCall: could not start the camera the call joins with") }
         }

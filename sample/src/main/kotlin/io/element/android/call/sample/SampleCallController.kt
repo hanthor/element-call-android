@@ -135,6 +135,7 @@ class SampleCallController(private val context: Context, private val scope: Coro
     override fun setMicrophoneMuted(muted: Boolean) = target.setMicrophoneMuted(muted)
     override fun setCameraEnabled(enabled: Boolean) = target.setCameraEnabled(enabled)
     override fun switchCamera() = target.switchCamera()
+    override fun setOnHold(onHold: Boolean) = target.setOnHold(onHold)
     override fun setAudioTestToneEnabled(enabled: Boolean) = target.setAudioTestToneEnabled(enabled)
     override fun selectAudioDevice(device: CallAudioDevice) = target.selectAudioDevice(device)
     override fun setMaximized(maximized: Boolean) = target.setMaximized(maximized)
