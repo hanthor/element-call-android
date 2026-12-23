@@ -79,7 +79,8 @@ class ElementCallForegroundService : Service() {
             // The system restarted a sticky service after the process died and the host has not
             // rebuilt a stack yet: there is no call to keep alive.
             Timber.w("ElementCall: foreground service started with no stack alive, stopping")
-            stopSelf()
+            onStartHandled(startId)
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         val config = stack.options.notification
@@ -96,14 +97,26 @@ class ElementCallForegroundService : Service() {
                 grantedServiceTypes(this, isProjecting),
             )
             followCall(stack.controller.state, config)
+            onStartHandled(startId)
             START_STICKY
         } catch (throwable: Throwable) {
             // Most likely the microphone permission was revoked mid-call, which makes a microphone
             // foreground service illegal to start.
             Timber.w(throwable, "ElementCall: cannot start foreground service")
-            stopSelf()
+            onStartHandled(startId)
+            stopSelf(startId)
             START_NOT_STICKY
         }
+    }
+
+    /** Carries out a [stop] that came before this start was handled, unless another start has come since. */
+    private fun onStartHandled(startId: Int) {
+        val isStopDue = synchronized(startLock) {
+            // Zero when the system restarted a sticky service, which nobody asked for.
+            pendingStarts = (pendingStarts - 1).coerceAtLeast(0)
+            (isStopPending && pendingStarts == 0).also { if (it) isStopPending = false }
+        }
+        if (isStopDue) stopSelf(startId)
     }
 
     /**
@@ -231,6 +244,14 @@ class ElementCallForegroundService : Service() {
         private const val EXTRA_IS_PROJECTING = "is_projecting"
         private const val RETURN_REQUEST_CODE = 2
 
+        private val startLock = Any()
+
+        /** Starts the service has not handled yet. */
+        private var pendingStarts = 0
+
+        /** Whether to stop once [pendingStarts] are handled. */
+        private var isStopPending = false
+
         private fun isGranted(context: Context, permission: String) =
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
@@ -264,15 +285,26 @@ class ElementCallForegroundService : Service() {
             }
             val intent = Intent(context, ElementCallForegroundService::class.java)
                 .putExtra(EXTRA_IS_PROJECTING, isProjecting)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            synchronized(startLock) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                pendingStarts++
+                isStopPending = false
             }
         }
 
+        /** The system ends an app that stops a foreground service before `startForeground`, so a stop waits for the starts before it. */
         fun stop(context: Context) {
-            context.stopService(Intent(context, ElementCallForegroundService::class.java))
+            synchronized(startLock) {
+                if (pendingStarts > 0) {
+                    isStopPending = true
+                } else {
+                    context.stopService(Intent(context, ElementCallForegroundService::class.java))
+                }
+            }
         }
     }
 }
