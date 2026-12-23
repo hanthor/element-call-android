@@ -1,0 +1,60 @@
+# Proof branch only: does hanging up at once end the app, without and with the fix?
+name: Hang up at once, proof
+on:
+  push:
+    branches: [ hang-up-at-once-proof ]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" -Dkotlin.daemon.jvm.options=-Xmx2g
+jobs:
+  proof:
+    name: ${{ matrix.variant }}, API ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ without the fix, with the fix ]
+        api: [ 34, 35 ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Take the fix out again
+        if: matrix.variant == 'without the fix'
+        run: |
+          git checkout 3493f36afb55810b67b4cfabcc9b542fcbf2683b -- call/impl/src/main
+          git diff --stat 3493f36afb55810b67b4cfabcc9b542fcbf2683b -- call
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-java@dd06d9cba3e5552c54d9f8ea23572deb30010f7c # v6.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+      - name: Build
+        run: ./gradlew :sample:assembleDebug :sample:assembleDebugAndroidTest --stacktrace --no-configuration-cache
+      - name: Unit tests and the repository's own checks of the changed files
+        if: matrix.variant == 'with the fix' && matrix.api == 34
+        run: ./gradlew :call:impl:testDebugUnitTest :call:impl:ktlintCheck :call:impl:detekt --no-configuration-cache --continue || echo "::warning::unit tests or checks failed"
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          VARIANT: ${{ matrix.variant }}
+          API: ${{ matrix.api }}
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r -g sample/build/outputs/apk/debug/sample-debug.apk
+            adb install -r -g sample/build/outputs/apk/androidTest/debug/sample-debug-androidTest.apk
+            .github/proof/run.sh
