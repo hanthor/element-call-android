@@ -11,12 +11,13 @@ one() { # name, class#method, extra args
   local crash; crash=$(grep -c "ForegroundServiceDidNotStartInTimeException" "$OUT/$1.log")
   local verdict="other"; grep -q "^OK (" "$OUT/$1.txt" && verdict="passed"
   [ "$crash" -gt 0 ] && verdict="app ended: ForegroundServiceDidNotStartInTimeException"
-  echo "PROOF $VARIANT api$API $1: $verdict $(grep -oh 'RESULT .*' "$OUT/$1.log" | head -1)"
+  echo "PROOF $VARIANT api$API $1: $verdict $(grep -oh 'RESULT delay.*' "$OUT/$1.log" | head -1) $(grep -c 'no stack alive' "$OUT/$1.log") starts found no stack"
   if [ "$verdict" = other ]; then tail -25 "$OUT/$1.txt"; fi
 }
 adb shell settings put secure immersive_mode_confirmations confirmed
-for i in 1 2 3 4 5; do one "at-once-$i" "HangUpAtOnceTest"; done
-for i in 1 2 3; do one "window-$i" "HangUpWindowProbeTest" -e delay -1; done
-for d in 0 25 50 100 200 400 800; do for i in 1 2 3; do one "delay-$d-$i" "HangUpWindowProbeTest" -e delay $d; done; done
+for i in 1 2 3 4 5; do one "at-once-$i" "HangUpAtOnceTest#hangingUpBeforeTheServiceIsUpDoesNotEndTheApp"; done
+for i in 1 2 3 4 5; do one "stack-closed-$i" "HangUpAtOnceTest#closingTheStackBeforeTheServiceIsUpDoesNotEndTheApp"; done
+for i in 1 2 3 4 5; do one "window-$i" "HangUpWindowProbeTest" -e delay -1; done
+for d in 0 25 50 100 200; do for i in 1 2 3 4 5; do one "delay-$d-$i" "HangUpWindowProbeTest" -e delay $d; done; done
 grep -h -A6 "FATAL EXCEPTION" "$OUT"/at-once-1.log | head -12
 exit 0
