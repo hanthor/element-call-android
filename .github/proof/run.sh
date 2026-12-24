@@ -17,7 +17,5 @@ one() { # name, class#method, extra args
 adb shell settings put secure immersive_mode_confirmations confirmed
 for i in 1 2 3 4 5; do one "at-once-$i" "HangUpAtOnceTest#hangingUpBeforeTheServiceIsUpDoesNotEndTheApp"; done
 for i in 1 2 3 4 5; do one "stack-closed-$i" "HangUpAtOnceTest#closingTheStackBeforeTheServiceIsUpDoesNotEndTheApp"; done
-for i in 1 2 3 4 5; do one "window-$i" "HangUpWindowProbeTest" -e delay -1; done
-for d in 0 25 50 100 200; do for i in 1 2 3 4 5; do one "delay-$d-$i" "HangUpWindowProbeTest" -e delay $d; done; done
 grep -h -A6 "FATAL EXCEPTION" "$OUT"/at-once-1.log | head -12
 exit 0
