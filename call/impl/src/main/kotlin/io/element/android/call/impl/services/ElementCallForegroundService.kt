@@ -75,18 +75,19 @@ class ElementCallForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val stack = ElementCallStackRegistry.active() ?: run {
+        val stack = ElementCallStackRegistry.active()
+        if (stack == null && intent == null) {
             // The system restarted a sticky service after the process died and the host has not
             // rebuilt a stack yet: there is no call to keep alive.
             Timber.w("ElementCall: foreground service started with no stack alive, stopping")
-            onStartHandled(startId)
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val config = stack.options.notification
+        // No stack: closed since the start. The system still wants the notification before the stop.
+        val config = stack?.options?.notification ?: ElementCallNotificationConfig()
         val isProjecting = intent?.getBooleanExtra(EXTRA_IS_PROJECTING, false) == true
         createNotificationChannel(config)
-        val content = stack.controller.state.value.notificationContent()
+        val content = stack?.controller?.state?.value.notificationContent()
         val notification = buildNotification(content, config)
 
         return try {
@@ -96,24 +97,24 @@ class ElementCallForegroundService : Service() {
                 notification,
                 grantedServiceTypes(this, isProjecting),
             )
-            followCall(stack.controller.state, config)
-            onStartHandled(startId)
-            START_STICKY
+            if (stack == null) stopSelf(startId) else followCall(stack.controller.state, config)
+            onStartHandled(intent, startId)
+            if (stack == null) START_NOT_STICKY else START_STICKY
         } catch (throwable: Throwable) {
             // Most likely the microphone permission was revoked mid-call, which makes a microphone
             // foreground service illegal to start.
             Timber.w(throwable, "ElementCall: cannot start foreground service")
-            onStartHandled(startId)
+            onStartHandled(intent, startId)
             stopSelf(startId)
             START_NOT_STICKY
         }
     }
 
     /** Carries out a [stop] that came before this start was handled, unless another start has come since. */
-    private fun onStartHandled(startId: Int) {
+    private fun onStartHandled(intent: Intent?, startId: Int) {
         val isStopDue = synchronized(startLock) {
-            // Zero when the system restarted a sticky service, which nobody asked for.
-            pendingStarts = (pendingStarts - 1).coerceAtLeast(0)
+            // Without an intent it is the system restarting a sticky service, not one of our starts.
+            if (intent != null) pendingStarts--
             (isStopPending && pendingStarts == 0).also { if (it) isStopPending = false }
         }
         if (isStopDue) stopSelf(startId)
