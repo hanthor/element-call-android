@@ -23,9 +23,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,12 +56,7 @@ class HangUpAtOnceTest {
         val scope = MainScope()
         ActivityScenario.launch(SampleActivity::class.java).use {
             repeat(ROUNDS) {
-                val stack = aStack(scope)
-                scope.launch {
-                    stack.controller.state.dropWhile { it == null }.first { it == null }
-                    stack.close()
-                }
-                stack.callAndHangUpAtOnce()
+                aStack(scope).callAndHangUpAtOnce(closesStack = true)
             }
         }
         scope.cancel()
@@ -74,11 +66,12 @@ class HangUpAtOnceTest {
         .rtcClient(FakeMatrixRtcClient(joinGate = CompletableDeferred()))
         .build(scope)
 
-    private fun ElementCallStack.callAndHangUpAtOnce() {
+    private fun ElementCallStack.callAndHangUpAtOnce(closesStack: Boolean = false) {
         instrumentation.runOnMainSync {
             controller.startCall(ElementCallData(roomId = A_ROOM_ID, intent = MatrixRtcCallIntent.AUDIO, isStartingCall = true, isDm = true))
             controller.setMicrophonePermissionGranted(true)
             controller.hangUp()
+            if (closesStack) close()
         }
         instrumentation.waitForIdleSync()
         // The system's verdict comes a moment after the stop.
